@@ -147,7 +147,7 @@ int main(int argc, char const *argv[])
             DrawText(TextFormat("Casa: %d", casa), 20, 50, 20, RED);
             if (game_over)
             {
-                if (puntuacion > casa || casa > 21)
+                if ((puntuacion > casa && puntuacion < 21) || (casa > 21 && puntuacion < 21))
                 {
                     DrawText("GANASTE - Presiona R para reiniciar", 190, 200, 22, GREEN);
                 }
@@ -330,7 +330,7 @@ void inputs(Camera3D *camara, Model cartas[])
         {
             genMan(cartas,0);
         }       
-        
+
         game_over = 1;
     }
 
