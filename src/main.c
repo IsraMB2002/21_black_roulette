@@ -8,7 +8,7 @@
 #include <math.h>
 
 int puntuacion = 0;
-int vidas = 3;
+int casa = 0;
 int game_over = 0;
 int salir = 0;
 
@@ -26,9 +26,15 @@ float ang_c[] = {33.33f,1.0f,0.0f,0.0f};
 int nmano = 0;
 Model mano[11] = { 0 };
 
+int ndeal = 0;
+Model deal[11] = { 0 };
+
+int dic[] = {2,3,4,5,6,7,8,9,10,10,10,10,1};
+
 Model CreateCardModel(Model source, int cardIndex, Vector3 op);
 void UnloadCardModel(Model *card);
 void inputs(Camera3D *camara, Model cartas[]);
+void genMan(Model cartas[], int mano_t);
 
 int main(int argc, char const *argv[])
 {
@@ -64,7 +70,9 @@ int main(int argc, char const *argv[])
         return 1;
     }
 
-    Vector3 man_jug = {(mesp.x), (mesp.y+1.15f), (mesp.z*1.16f)};
+    Vector3 man_jug = {(mesp.x), (mesp.y+1.14f), (mesp.z+0.40f)};
+
+    Vector3 man_deal = {(mesp.x-0.35f), (mesp.y+1.14f), (mesp.z-0.40f)};
 
     Model cartas = LoadModel("../re/playing_cards.glb");
 
@@ -104,7 +112,11 @@ int main(int argc, char const *argv[])
     while (!WindowShouldClose() && !salir) {
         if (!game_over)
         {
-            if (vidas <= 0) game_over = 1;
+            if (puntuacion > 21) game_over = 1;
+            while (ndeal < 2)
+            {
+                genMan(maso,0);
+            }
         }
         
         inputs(&camara, maso);
@@ -115,22 +127,34 @@ int main(int argc, char const *argv[])
 
             //DrawTexturePro(tx_esc,(Rectangle){0, 0, (float)tx_esc.width, (float)tx_esc.height},(Rectangle){0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()},(Vector2){0, 0},0.0f,WHITE);
 
-
             BeginMode3D(camara);
                 DrawModel(mes_mod,mesp,1.0f,WHITE);
+                for (int i = 0; i < ndeal; i++)
+                {
+                    rlPushMatrix();
+                        DrawModel(deal[i], (Vector3){man_deal.x+(0.075*i),man_deal.y,man_deal.z}, 0.045f, WHITE);
+                    rlPopMatrix();
+                }
                 for (int i = 0; i < nmano; i++)
                 {
                     rlPushMatrix();
-                        DrawModel(mano[i], (Vector3){man_jug.x+(0.045*i),man_jug.y,man_jug.z}, 0.045f, WHITE);
+                        DrawModel(mano[i], (Vector3){man_jug.x+(0.075*i),man_jug.y,man_jug.z}, 0.045f, WHITE);
                     rlPopMatrix();
                 }
             EndMode3D();
 
             DrawText(TextFormat("Puntuacion: %d", puntuacion), 20, 20, 20, DARKGRAY);
-            DrawText(TextFormat("Vidas: %d", vidas), 20, 50, 20, RED);
+            DrawText(TextFormat("Casa: %d", casa), 20, 50, 20, RED);
             if (game_over)
             {
-                DrawText("GAME OVER - Presiona R para reiniciar", 190, 200, 22, MAROON);
+                if (puntuacion > casa || casa > 21)
+                {
+                    DrawText("GANASTE - Presiona R para reiniciar", 190, 200, 22, GREEN);
+                }
+                else
+                {
+                    DrawText("GAME OVER - Presiona R para reiniciar", 190, 200, 22, RED);
+                }
             }
 
         EndDrawing();
@@ -252,20 +276,45 @@ void UnloadCardModel(Model *card)
     *card = (Model){ 0 };
 }
 
-void genMan(Model cartas[])
+void genMan(Model cartas[], int mano_t)
 {
-    int numero = 0 + rand() % (14 - 0 + 1);
+    int numero = 0 + rand() % (13 - 0);
 
     printf("Numero aleatorio: %d\n", numero);
-    mano[nmano] = cartas[numero];
-    nmano++;
+    switch (mano_t)
+    {
+    case 0:
+        deal[ndeal] = cartas[numero];
+        ndeal++;
+        casa += dic[numero];
+        break;
+    case 1:
+        mano[nmano] = cartas[numero];
+        nmano++;
+        puntuacion += dic[numero];
+        break;
+    default:
+        break;
+    }
 }
 
 void inputs(Camera3D *camara, Model cartas[])
 {
     if (IsKeyPressed(KEY_R))
     {
-        vidas = 3;
+        for (int i = 0; i < nmano; i++)
+        {
+            mano[i] = cartas[13];
+        }
+
+        for (int i = 0; i < ndeal; i++)
+        {
+            deal[i] = cartas[13];
+        }
+
+        nmano = 0;
+        ndeal = 0;
+        casa = 0;
         puntuacion = 0;
         game_over = 0;
     }
@@ -275,9 +324,19 @@ void inputs(Camera3D *camara, Model cartas[])
         salir = 1;
     }
 
-    if (IsKeyPressed(KEY_SPACE) && nmano<11)
+    if (IsKeyPressed(KEY_T))
     {
-        genMan(cartas);
+        while (casa < 17 && casa <21)
+        {
+            genMan(cartas,0);
+        }       
+        
+        game_over = 1;
+    }
+
+    if (IsKeyPressed(KEY_SPACE) && nmano<11 && game_over == 0)
+    {
+        genMan(cartas,1);
     }
     
     if (IsKeyDown(KEY_LEFT))
