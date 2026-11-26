@@ -35,7 +35,7 @@ int main(int argc, char const *argv[])
     InitWindow(vent[0], vent[1], "21 Black Roulette");
     SetTargetFPS(60);
 
-    Image im_esc = LoadImage("../re/esc_deals.png");
+    Image im_esc = LoadImage("../re/escenario.png");
 
     if (im_esc.data == NULL)
     {
