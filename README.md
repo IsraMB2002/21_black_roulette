@@ -1,6 +1,22 @@
 # 21_black_roulette
  
- REQUIERE RAYLIB
+ DEPENDENCIAS:
+ 
+   https://github.com/raysan5/raylib.git
+   
+   Raylib.
+   RlGl.
+   Raymath.
+
+ 
+
+ CONTROLES:
+   [ESPACIO] Pedir carta,
+   [T] Plantarse.
+   [E] Cerrar dialogo.
+   [R] Reiniciar partida.
+   [Flechas] Mover camara.
+   [ESC] Salir.
 
  Assets:
 
