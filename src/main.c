@@ -70,22 +70,47 @@ typedef struct ady
 
 typedef struct nodo
 {
-    float x, y, z;
+    Vector3 posAct;
+    Vector3 posI;
+    Vector3 posF;
+    Vector3 normal;
+    Vector2 uv;
     struct nodo *sig;
     struct ady *lay;
     char nombre[];
 } nodo;
 
-// Rostro cargado desde micara.txt
-nodo *micara = NULL;
+typedef struct triangulo
+{
+    nodo *v1;
+    nodo *v2;
+    nodo *v3;
+    Vector3 normal;
+    struct triangulo *sig;
+} tri;
+
+//Control de animación de rostro
+nodo *micara[4] = { NULL };
+tri *polycara[4] = { NULL };
+Texture2D texRostro = { 0 };
+
+int caraAct = 0;
+int caraDest = 0;
+int animCara = 0;
+float rotCara = 0.0f;
+float alphaAct = 1.0f;
+float alphaDest = 0.0f;
+float tiemExp = 0.0f;
+float durExp = 0.0f;
 
 // Posición y escala del rostro dentro de la escena
 tObj transRostro;
 Vector3 posroI = {-1.2f, -0.2f, -7.8f};
 Vector3 posro = {-1.2f, -0.2f, 2.8f};
-Vector3 posroF = {0.0f, -0.2f, 2.25f};
-Vector3 escros = {0.65f,0.65f,0.065f};
+Vector3 posroF = {0.0f, -0.2f, 1.8f};
+Vector3 escros = {0.65f,0.65f,0.65f};
 
+//Control de animación de cartas
 float tiemTras = 0.0f;
 float durTras = 3.0f;
 
@@ -100,13 +125,21 @@ void LiberarLista(Mano** lista);
 void ajustarAses(Mano* mano, int* puntos);
 
 //Prototipos de funciones para el rostro
+// Prototipos completos para el rostro
 nodo *crearNodo(float x, float y, float z, const char *nombre);
 nodo *buscarNodo(nodo *lista, const char *nombre);
 ady *agregarAdyacencia(ady *lista, nodo *destino);
 nodo *cargarRostro(const char *archivo);
-void dibujarRostro(nodo *cara);
-void liberarAdyacencias(ady *lista);
+void libAdy(ady *lista);
 void liberarRostro(nodo *cara);
+int esCon(nodo *origen, nodo *destino);
+tri *genTriCara(nodo *cara);
+void libTri(tri *lista);
+void caraCalUV(nodo *cara);
+void caraRecalNor(nodo *cara, tri *tris);
+void dibujarRostro(nodo *cara, tri *tris, Texture2D textura, float alpha);
+int cambEx(int nuevoIndice, float duracion);
+void actExpresion(float dt);
 
 //Funciones para animación
 void iniciarAnim(tObj *t, Vector3 pI, Vector3 pF, Vector3 rI, Vector3 rF, Vector3 eI, Vector3 eF, float duracion);
@@ -149,11 +182,22 @@ int main(int argc, char const *argv[])
     }
 
     // Cargar el rostro
-    micara = cargarRostro("../re/micara.txt");
+    micara[0] = cargarRostro("../re/micara.txt");
+    micara[1] = cargarRostro("../re/micara2.txt");
+    micara[2] = cargarRostro("../re/micara3.txt");
+    micara[3] = cargarRostro("../re/micara4.txt");
 
-    if (micara == NULL)
+    if (FileExists("../assets/rostro_tex.png"))
+    texRostro = LoadTexture("../assets/rostro_tex.png");
+
+    for (int i = 0; i < 4; i++)
     {
-        printf("Advertencia: No se pudo cargar el rostro\n");
+        if (micara[i] != NULL)
+        {
+            polycara[i] = genTriCara(micara[i]);
+            caraCalUV(micara[i]);
+            caraRecalNor(micara[i], polycara[i]);
+        }   
     }
 
     Vector3 man_jug = {(mesp.x), (mesp.y+1.14f), (mesp.z+0.40f)};
@@ -242,6 +286,7 @@ int main(int argc, char const *argv[])
         float dt = GetFrameTime();
         actrManoAnim(mDeal, dt);
         actrManoAnim(mJug, dt);
+        actExpresion(dt);
 
         // Animación inicial del rostro
         if (tiemTras < durTras)
@@ -269,16 +314,22 @@ int main(int argc, char const *argv[])
 
             BeginMode3D(camara);
                 // Dibujar rostro
-                if (micara != NULL)
+                if (micara[caraAct] != NULL)
                 {
                     rlPushMatrix();
+                        rlTranslatef(posro.x, posro.y, posro.z);
+                        rlRotatef(rotCara, 0.0f, 1.0f, 0.0f);
+                        rlScalef(escros.x, escros.y, escros.z);
 
-                        rlTranslatef(posro.x,posro.y,posro.z);
+                        dibujarRostro(micara[caraAct], polycara[caraAct], texRostro, alphaAct);
 
-                        rlScalef(escros.x,escros.y,escros.z);
-
-                        dibujarRostro(micara);
-
+                        if (animCara && micara[caraDest] != NULL)
+                        {
+                            rlPushMatrix();
+                                rlRotatef(180.0f, 0.0f, 1.0f, 0.0f);
+                                dibujarRostro(micara[caraDest], polycara[caraDest], texRostro, alphaDest);
+                            rlPopMatrix();
+                        }
                     rlPopMatrix();
                 }
 
@@ -344,8 +395,14 @@ int main(int argc, char const *argv[])
     UnloadModel(cartas);
     UnloadModel(mes_mod);
 
-    liberarRostro(micara);
-    micara = NULL;
+    if (texRostro.id != 0) UnloadTexture(texRostro);
+    for (int i = 0; i < 4; i++)
+    {
+        libTri(polycara[i]);
+        polycara[i] = NULL;
+        liberarRostro(micara[i]);
+        micara[i] = NULL;
+    }
 
     CloseWindow();
     return 0;
@@ -565,6 +622,11 @@ void inputs(Camera3D *camara, Vector3 mas_pos, Vector3 man_jug, Vector3 man_deal
         salir = 1;
     }
 
+    if (IsKeyPressed(KEY_E))
+    {
+        cambEx((caraAct + 1) % 4, 2.0f);
+    }
+
     // La casa juega hasta alcanzar 17 puntos
     if (IsKeyPressed(KEY_T) && game_over == 0)
     {
@@ -744,46 +806,60 @@ void LiberarLista(Mano** lista)
     }
 }
 
-void dibujarRostro(nodo *cara)
+void dibujarRostro(nodo *cara, tri *tris, Texture2D textura, float alpha)
 {
-    if (cara == NULL)
-        return;
+    if (cara == NULL || alpha <= 0.01f) return;
+
+    unsigned char aByte = (unsigned char)(255.0f * alpha);
+    Vector3 dirLuz = Vector3Normalize((Vector3){ 0.25f, 0.45f, 0.85f });
+
+    // 1. Malla cerrada con normales unitarias y textura UV
+    if (tris != NULL)
+    {
+        rlPushMatrix();
+            rlScalef(0.995f, 0.995f, 0.995f);
+            rlSetTexture(textura.id);
+            rlBegin(RL_TRIANGLES);
+                for (tri *t = tris; t != NULL; t = t->sig)
+                {
+                    nodo *verts[3] = { t->v1, t->v2, t->v3 };
+                    for (int i = 0; i < 3; i++)
+                    {
+                        nodo *v = verts[i];
+                        float diff = Vector3DotProduct(v->normal, dirLuz);
+                        if (diff < 0.0f) diff = 0.0f;
+                        float luz = 0.35f + 0.65f * diff;
+
+                        unsigned char c = (unsigned char)(255.0f * luz);
+                        rlColor4ub(c, c, c, aByte);
+                        rlNormal3f(v->normal.x, v->normal.y, v->normal.z);
+                        rlTexCoord2f(v->uv.x, v->uv.y);
+                        rlVertex3f(v->posAct.x, v->posAct.y, v->posAct.z);
+                    }
+                }
+            rlEnd();
+            rlSetTexture(0);
+        rlPopMatrix();
+    }
 
     nodo *aux = cara;
-    ady *conexion;
+    ady *con;
 
-    rlSetLineWidth(1.5f);
-
+    rlSetLineWidth(1.0f);
     rlBegin(RL_LINES);
-
-        rlColor3f(0.0f, 0.0f, 0.0f);
+        rlColor4f(0.0f, 0.0f, 0.0f, alpha);
 
         while (aux != NULL)
         {
-            conexion = aux->lay;
-
-            while (conexion != NULL)
+            con = aux->lay;
+            while (con != NULL)
             {
-                // Punto inicial de la arista
-                rlVertex3f(
-                    aux->x,
-                    aux->y,
-                    aux->z
-                );
-
-                // Punto final de la arista
-                rlVertex3f(
-                    conexion->a->x,
-                    conexion->a->y,
-                    conexion->a->z
-                );
-
-                conexion = conexion->sig;
+                rlVertex3f(aux->posAct.x, aux->posAct.y, aux->posAct.z);
+                rlVertex3f(con->a->posAct.x, con->a->posAct.y, con->a->posAct.z);
+                con = con->sig;
             }
-
             aux = aux->sig;
         }
-
     rlEnd();
 }
 
@@ -795,9 +871,12 @@ nodo *crearNodo(float x, float y, float z, const char *nombre)
     if (nuevo == NULL)
         return NULL;
 
-    nuevo->x = x;
-    nuevo->y = y;
-    nuevo->z = z;
+    Vector3 pos = { x, y, z };
+    nuevo->posAct = pos;
+    nuevo->posI = pos;
+    nuevo->posF = pos;
+    nuevo->normal = (Vector3){ 0.0f, 0.0f, 1.0f };
+    nuevo->uv = (Vector2){ 0.0f, 0.0f };
 
     strcpy(nuevo->nombre, nombre);
 
@@ -888,9 +967,9 @@ nodo *cargarRostro(const char *archivo)
 
         // Mantener las escalas del programa original
         nodo *nuevo = crearNodo(
-            x * 1.2f,
+            x * 1.9f,
             y * 1.3f,
-            z * 0.9f,
+            -z * 0.9f,
             nombre
         );
 
@@ -920,7 +999,7 @@ nodo *cargarRostro(const char *archivo)
         return NULL;
     }
 
-    // Cargar conexiones
+    // Cargar cones
     for (int i = 0; i < cantidadAristas; i++)
     {
         int origen, destino;
@@ -959,7 +1038,7 @@ nodo *cargarRostro(const char *archivo)
     return cara;
 }
 
-void liberarAdyacencias(ady *lista)
+void libAdy(ady *lista)
 {
     while (lista != NULL)
     {
@@ -977,7 +1056,7 @@ void liberarRostro(nodo *cara)
 
         cara = cara->sig;
 
-        liberarAdyacencias(aux->lay);
+        libAdy(aux->lay);
 
         free(aux);
     }
@@ -1052,4 +1131,213 @@ void dibCartAnim(Mano *nodo)
 
         DrawModel(*nodo->carta, (Vector3){0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
     rlPopMatrix();
+}
+
+//Animar rostro
+int cambEx(int nuevoIndice, float duracion)
+{
+    if (nuevoIndice < 0 || nuevoIndice >= 4) return -1;
+    if (micara[caraAct] == NULL || micara[nuevoIndice] == NULL) return -1;
+    if (nuevoIndice == caraAct || animCara) return 0;
+
+    for (nodo *n = micara[caraAct]; n != NULL; n = n->sig)
+    {
+        nodo *dest = buscarNodo(micara[nuevoIndice], n->nombre);
+        n->posF = (dest != NULL) ? dest->posI : n->posI;
+    }
+
+    for (nodo *d = micara[nuevoIndice]; d != NULL; d = d->sig)
+    {
+        nodo *orig = buscarNodo(micara[caraAct], d->nombre);
+        d->posF = (orig != NULL) ? orig->posI : d->posI;
+        d->posAct = d->posF;
+    }
+    caraRecalNor(micara[nuevoIndice], polycara[nuevoIndice]);
+
+    caraDest = nuevoIndice;
+    tiemExp = 0.0f;
+    durExp = (duracion > 0.0f) ? duracion : 0.001f;
+    rotCara = 0.0f;
+    alphaAct = 1.0f;
+    alphaDest = 0.0f;
+    animCara = 1;
+
+    return 0;
+}
+
+void actExpresion(float dt)
+{
+    if (!animCara || micara[caraAct] == NULL || micara[caraDest] == NULL) return;
+
+    tiemExp += dt;
+    float t = tiemExp / durExp;
+    if (t > 1.0f) t = 1.0f;
+
+    float suav = t * t * (3.0f - 2.0f * t);
+
+    rotCara = 180.0f * suav;
+
+    float factorDeform = (suav <= 0.5f) ? (suav * 2.0f) : ((1.0f - suav) * 2.0f);
+    float suavDeform = factorDeform * factorDeform * (3.0f - 2.0f * factorDeform);
+
+    for (nodo *n = micara[caraAct]; n != NULL; n = n->sig)
+    {
+        n->posAct = Vector3Lerp(n->posI, n->posF, suavDeform);
+    }
+    caraRecalNor(micara[caraAct], polycara[caraAct]);
+
+    if (suav <= 0.5f)
+    {
+        float f = 1.0f - (suav * 2.0f);
+        alphaAct = f * f * (3.0f - 2.0f * f);
+        alphaDest = 0.0f;
+    }
+    else
+    {
+        float f = (suav - 0.5f) * 2.0f;
+        float suavAjuste = f * f * (3.0f - 2.0f * f);
+
+        alphaAct = 0.0f;
+        alphaDest = suavAjuste;
+
+        for (nodo *d = micara[caraDest]; d != NULL; d = d->sig)
+        {
+            d->posAct = Vector3Lerp(d->posF, d->posI, suavAjuste);
+        }
+        caraRecalNor(micara[caraDest], polycara[caraDest]);
+    }
+
+    if (t >= 1.0f)
+    {
+        for (nodo *n = micara[caraAct]; n != NULL; n = n->sig)
+            n->posAct = n->posI;
+        caraRecalNor(micara[caraAct], polycara[caraAct]);
+
+        for (nodo *d = micara[caraDest]; d != NULL; d = d->sig)
+            d->posAct = d->posI;
+        caraRecalNor(micara[caraDest], polycara[caraDest]);
+
+        caraAct = caraDest;
+        rotCara = 0.0f;
+        alphaAct = 1.0f;
+        alphaDest = 0.0f;
+        animCara = 0;
+    }
+}
+
+int esCon(nodo *origen, nodo *destino)
+{
+    if (origen == NULL || destino == NULL) return 0;
+    for (ady *aux = origen->lay; aux != NULL; aux = aux->sig)
+    {
+        if (aux->a == destino) return 1;
+    }
+    return 0;
+}
+
+tri *genTriCara(nodo *cara)
+{
+    tri *lista = NULL;
+    tri *ultimo = NULL;
+
+    for (nodo *a = cara; a != NULL; a = a->sig)
+    {
+        for (nodo *b = a->sig; b != NULL; b = b->sig)
+        {
+            if (!esCon(a, b) && !esCon(b, a)) continue;
+
+            for (nodo *c = b->sig; c != NULL; c = c->sig)
+            {
+                int ab = esCon(a, b) || esCon(b, a);
+                int bc = esCon(b, c) || esCon(c, b);
+                int ca = esCon(c, a) || esCon(a, c);
+
+                if (ab && bc && ca)
+                {
+                    float cruz = (b->posAct.x - a->posAct.x) * (c->posAct.y - a->posAct.y)
+                               - (b->posAct.y - a->posAct.y) * (c->posAct.x - a->posAct.x);
+
+                    tri *nuevo = malloc(sizeof(tri));
+                    if (nuevo == NULL) continue;
+
+                    nuevo->v1 = a;
+                    nuevo->v2 = (cruz >= 0.0f) ? b : c;
+                    nuevo->v3 = (cruz >= 0.0f) ? c : b;
+                    nuevo->normal = (Vector3){ 0.0f, 0.0f, 1.0f };
+                    nuevo->sig = NULL;
+
+                    if (lista == NULL) lista = nuevo;
+                    else ultimo->sig = nuevo;
+                    ultimo = nuevo;
+                }
+            }
+        }
+    }
+    return lista;
+}
+
+void libTri(tri *lista)
+{
+    while (lista != NULL)
+    {
+        tri *aux = lista;
+        lista = lista->sig;
+        free(aux);
+    }
+}
+
+void caraCalUV(nodo *cara)
+{
+    if (cara == NULL) return;
+
+    float minX = 1e30f, maxX = -1e30f;
+    float minY = 1e30f, maxY = -1e30f;
+
+    for (nodo *n = cara; n != NULL; n = n->sig)
+    {
+        if (n->posAct.x < minX) minX = n->posAct.x;
+        if (n->posAct.x > maxX) maxX = n->posAct.x;
+        if (n->posAct.y < minY) minY = n->posAct.y;
+        if (n->posAct.y > maxY) maxY = n->posAct.y;
+    }
+
+    float rangoX = (maxX - minX > 0.0001f) ? (maxX - minX) : 1.0f;
+    float rangoY = (maxY - minY > 0.0001f) ? (maxY - minY) : 1.0f;
+
+    for (nodo *n = cara; n != NULL; n = n->sig)
+    {
+        n->uv.x = (n->posAct.x - minX) / rangoX;
+        n->uv.y = 1.0f - ((n->posAct.y - minY) / rangoY);
+    }
+}
+
+void caraRecalNor(nodo *cara, tri *tris)
+{
+    if (cara == NULL || tris == NULL) return;
+
+    for (nodo *n = cara; n != NULL; n = n->sig)
+        n->normal = (Vector3){ 0.0f, 0.0f, 0.0f };
+
+    for (tri *t = tris; t != NULL; t = t->sig)
+    {
+        Vector3 u = Vector3Subtract(t->v2->posAct, t->v1->posAct);
+        Vector3 w = Vector3Subtract(t->v3->posAct, t->v1->posAct);
+        Vector3 n = Vector3CrossProduct(u, w);
+
+        if (n.z < 0.0f) n = Vector3Negate(n);
+
+        t->normal = Vector3Normalize(n);
+
+        t->v1->normal = Vector3Add(t->v1->normal, t->normal);
+        t->v2->normal = Vector3Add(t->v2->normal, t->normal);
+        t->v3->normal = Vector3Add(t->v3->normal, t->normal);
+    }
+
+    for (nodo *n = cara; n != NULL; n = n->sig)
+    {
+        if (Vector3LengthSqr(n->normal) > 0.00001f)
+            n->normal = Vector3Normalize(n->normal);
+        else
+            n->normal = (Vector3){ 0.0f, 0.0f, 1.0f };
+    }
 }
