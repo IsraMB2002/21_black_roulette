@@ -13,6 +13,7 @@ int casa = 0;
 int game_over = 0;
 int salir = 0;
 int caraReac = -1;
+int verDialogo = 1;
 
 float velocidadCamara = 0.03f;
 
@@ -129,6 +130,8 @@ Mano* NodMano(Model* carta, int val);
 void LiberarLista(Mano** lista);
 void ajustarAses(Mano* mano, int* puntos);
 void ambiente(void);
+
+void dibujarControles(void);
 
 //Prototipos de funciones para el rostro
 nodo *crearNodo(float x, float y, float z, const char *nombre);
@@ -379,6 +382,7 @@ int main(int argc, char const *argv[])
             EndMode3D();
 
             mostrarDialogo(dt);
+            dibujarControles();
 
             DrawText(TextFormat("Puntuacion: %d", puntuacion), 20, 20, 20, RAYWHITE);
             DrawText(TextFormat("Casa: %d", casa), 20, 50, 20, RED);
@@ -602,6 +606,7 @@ void inputs(Camera3D *camara, Vector3 mas_pos, Vector3 man_jug, Vector3 man_deal
     // Reiniciar partida
     if (IsKeyPressed(KEY_R))
     {
+        verDialogo = 1;
         caraReac = -1;
         reacExpr(0);
 
@@ -641,7 +646,7 @@ void inputs(Camera3D *camara, Vector3 mas_pos, Vector3 man_jug, Vector3 man_deal
 
     if (IsKeyPressed(KEY_E))
     {
-        cambEx((caraAct + 1) % 4, 2.0f);
+        verDialogo = 0;
     }
 
     // La casa juega hasta alcanzar 17 puntos
@@ -1480,6 +1485,25 @@ void ambiente(void)
     rlEnableBackfaceCulling();
 }
 
+void dibujarControles(void)
+{
+    int ancho = 235;
+    int alto = 150;
+    int x = vent[0] - ancho - 16;
+    int y = 16;
+
+    DrawRectangle(x, y, ancho, alto, (Color){ 10, 10, 15, 200 });
+    DrawRectangleLines(x, y, ancho, alto, (Color){ 185, 155, 95, 255 });
+
+    DrawText("CONTROLES", x + 12, y + 10, 14, (Color){ 215, 180, 110, 255 });
+    DrawText("[ESPACIO] Pedir carta", x + 12, y + 32, 14, RAYWHITE);
+    DrawText("[T] Plantarse", x + 12, y + 50, 14, RAYWHITE);
+    DrawText("[E] Cerrar dialogo", x + 12, y + 68, 14, RAYWHITE);
+    DrawText("[R] Reiniciar partida", x + 12, y + 86, 14, RAYWHITE);
+    DrawText("[Flechas] Mover camara", x + 12, y + 104, 14, RAYWHITE);
+    DrawText("[ESC] Salir", x + 12, y + 122, 14, RAYWHITE);
+}
+
 void mostrarDialogo(float dt)
 {
     static int estadoAnt = -1;
@@ -1492,6 +1516,8 @@ void mostrarDialogo(float dt)
     {
         if (puntuacion > 21)
             estado = 4;
+        else if (puntuacion == 21 && casa < 21)
+            estado = 8;
         else if ((puntuacion > casa && puntuacion <= 21) || (casa > 21 && puntuacion <= 21))
             estado = 5;
         else if (puntuacion == casa)
@@ -1508,7 +1534,7 @@ void mostrarDialogo(float dt)
         else if (puntuacion >= 16 && casa < 17)
             estado = 1;
         else if (puntuacion == 21 && casa >= 17)
-            estado = 8;
+            estado = 3;
         else if (puntuacion >= 19 && casa >= 17)
             estado = 9;
         else if (puntuacion >= 16 && casa >= 17)
@@ -1521,18 +1547,19 @@ void mostrarDialogo(float dt)
     {
         estadoAnt = estado;
         charsVis = 0.0f;
+        verDialogo = 1; // Vuelve a mostrar el cuadro cuando cambia la situacion
 
         switch (estado)
         {
-            case 0: strcpy(texto, "¿Has oido de los segundos lugares?, con algo de suerte, este solo será transitorio."); break;
-            case 1: strcpy(texto, "¿Le apuestas a tu suerte o a la mia?"); break;
+            case 0: strcpy(texto, "Has oido de los segundos lugares?, con algo de suerte, este solo sera transitorio."); break;
+            case 1: strcpy(texto, "Le apuestas a tu suerte o a la mia?"); break;
             case 2: strcpy(texto, "El que no arriesga no gana..."); break;
             case 3: strcpy(texto, "Te alegras como si el empate no existiese."); break;
-            case 4: strcpy(texto, "Tarte o temprano pasa, la cautela apremia."); break;
+            case 4: strcpy(texto, "Tarde o temprano pasa, la cautela apremia."); break;
             case 5: strcpy(texto, "La victoria no es costumbre."); break;
             case 6: strcpy(texto, "Lo siento, pero la casa siempre gana."); break;
             case 7: strcpy(texto, "La victoria no es costumbre, pero mi derrota es improbable."); break;
-            case 8: strcpy(texto, "¿Cuanto tiempo seguiras mirando?, siguiente ronda, ¡YA!"); break;
+            case 8: strcpy(texto, "Cuanto tiempo seguiras mirando?, siguiente ronda, YA!"); break;
             case 9: strcpy(texto, "La casa se planta y la suerte te engancha..."); break;
             case 10: strcpy(texto, "Puedes rendirte aqui o perder en un rato."); break;
         }
@@ -1545,13 +1572,41 @@ void mostrarDialogo(float dt)
         if (charsVis > (float)len) charsVis = (float)len;
     }
 
-    int margenX = 40;
-    int altoCaja = 78;
-    int posY = vent[1] - altoCaja - 18;
-    int anchoCaja = vent[0] - (margenX * 2);
+    if (!verDialogo) return;
 
-    DrawRectangle(margenX, posY, anchoCaja, altoCaja, (Color){ 10, 10, 15, 220 });
+    int margenX = 40;
+    int altoCaja = 92;
+    int posY = vent[1] - altoCaja - 16;
+    int anchoCaja = vent[0] - (margenX * 2);
+    int padX = 16;
+    int anchoMax = anchoCaja - (padX * 2);
+    int tamFuente = 18;
+
+    DrawRectangle(margenX, posY, anchoCaja, altoCaja, (Color){ 10, 10, 15, 225 });
     DrawRectangleLines(margenX, posY, anchoCaja, altoCaja, (Color){ 185, 155, 95, 255 });
-    DrawText("CRUPIER", margenX + 16, posY + 10, 14, (Color){ 215, 180, 110, 255 });
-    DrawText(TextSubtext(texto, 0, (int)charsVis), margenX + 16, posY + 34, 18, RAYWHITE);
+    DrawText("CRUPIER", margenX + padX, posY + 10, 14, (Color){ 215, 180, 110, 255 });
+    DrawText("[E] Cerrar", margenX + anchoCaja - 82, posY + 10, 12, GRAY);
+
+    const char *visible = TextSubtext(texto, 0, (int)charsVis);
+    char copia[256];
+    strncpy(copia, visible, sizeof(copia) - 1);
+    copia[sizeof(copia) - 1] = '\0';
+
+    int cursorX = margenX + padX;
+    int cursorY = posY + 32;
+    int anchoEspacio = MeasureText(" ", tamFuente);
+
+    char *palabra = strtok(copia, " ");
+    while (palabra != NULL)
+    {
+        int anchoPalabra = MeasureText(palabra, tamFuente);
+        if (cursorX + anchoPalabra > margenX + padX + anchoMax)
+        {
+            cursorX = margenX + padX;
+            cursorY += tamFuente + 4;
+        }
+        DrawText(palabra, cursorX, cursorY, tamFuente, RAYWHITE);
+        cursorX += anchoPalabra + anchoEspacio;
+        palabra = strtok(NULL, " ");
+    }
 }
