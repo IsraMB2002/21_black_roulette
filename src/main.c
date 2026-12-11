@@ -12,6 +12,7 @@ int puntuacion = 0;
 int casa = 0;
 int game_over = 0;
 int salir = 0;
+int caraReac = -1;
 
 float velocidadCamara = 0.03f;
 
@@ -125,7 +126,6 @@ void LiberarLista(Mano** lista);
 void ajustarAses(Mano* mano, int* puntos);
 
 //Prototipos de funciones para el rostro
-// Prototipos completos para el rostro
 nodo *crearNodo(float x, float y, float z, const char *nombre);
 nodo *buscarNodo(nodo *lista, const char *nombre);
 ady *agregarAdyacencia(ady *lista, nodo *destino);
@@ -140,6 +140,8 @@ void caraRecalNor(nodo *cara, tri *tris);
 void dibujarRostro(nodo *cara, tri *tris, Texture2D textura, float alpha);
 int cambEx(int nuevoIndice, float duracion);
 void actExpresion(float dt);
+void reacExpr(int indice);
+void evaPunt(void);
 
 //Funciones para animación
 void iniciarAnim(tObj *t, Vector3 pI, Vector3 pF, Vector3 rI, Vector3 rF, Vector3 eI, Vector3 eF, float duracion);
@@ -287,6 +289,7 @@ int main(int argc, char const *argv[])
         actrManoAnim(mDeal, dt);
         actrManoAnim(mJug, dt);
         actExpresion(dt);
+        evaPunt();
 
         // Animación inicial del rostro
         if (tiemTras < durTras)
@@ -588,6 +591,9 @@ void inputs(Camera3D *camara, Vector3 mas_pos, Vector3 man_jug, Vector3 man_deal
     // Reiniciar partida
     if (IsKeyPressed(KEY_R))
     {
+        caraReac = -1;
+        reacExpr(0);
+
         // Regresar cartas del jugador al mazo
         while (mJug != NULL)
         {
@@ -1222,6 +1228,13 @@ void actExpresion(float dt)
         alphaAct = 1.0f;
         alphaDest = 0.0f;
         animCara = 0;
+
+        if (caraReac != -1 && caraReac != caraAct)
+        {
+            int sig = caraReac;
+            caraReac = -1;
+            cambEx(sig, 1.4f);
+        }
     }
 }
 
@@ -1340,4 +1353,49 @@ void caraRecalNor(nodo *cara, tri *tris)
         else
             n->normal = (Vector3){ 0.0f, 0.0f, 1.0f };
     }
+}
+
+//Reacciones del rostro
+void reacExpr(int indice)
+{
+    if (indice < 0 || indice >= 4) return;
+    if (indice == caraAct && !animCara)
+    {
+        caraReac = -1;
+        return;
+    }
+
+    if (animCara)
+    {
+        // Si ya está girando hacia otra cara, guarda esta como siguiente en cola
+        if (indice != caraDest)
+            caraReac = indice;
+    }
+    else
+    {
+        cambEx(indice, 1.4f);
+        caraReac = -1;
+    }
+}
+
+void evaPunt(void)
+{
+    int objetivo = 0;
+
+    if (game_over)
+    {
+        int jugadorGana = (puntuacion <= 21) && (puntuacion > casa || casa > 21);
+        objetivo = jugadorGana ? 3 : 2; // Eenojo , Burla
+    }
+    else
+    {
+        if (puntuacion >= 20)
+            objetivo = 3; // Enojado
+        else if (puntuacion >= 16)
+            objetivo = 1; // Nervioso
+        else
+            objetivo = 0; // Calmado
+    }
+
+    reacExpr(objetivo);
 }
