@@ -152,7 +152,7 @@ int main(int argc, char const *argv[])
     InitWindow(vent[0], vent[1], "21 Black Roulette");
     SetTargetFPS(60);
 
-    Image im_esc = LoadImage("../re/escenario.png");
+    Image im_esc = LoadImage("../assets/escenario.png");
 
     if (im_esc.data == NULL)
     {
@@ -172,7 +172,7 @@ int main(int argc, char const *argv[])
     }
 
     Vector3 mesp = {0.0,-2.0,3.0};
-    Model mes_mod = LoadModel("../re/blackjack_table.glb");
+    Model mes_mod = LoadModel("../assets/blackjack_table.glb");
 
     if (mes_mod.meshCount == 0)
     {
@@ -182,13 +182,13 @@ int main(int argc, char const *argv[])
     }
 
     // Cargar el rostro
-    micara[0] = cargarRostro("../re/micara.txt");
-    micara[1] = cargarRostro("../re/micara2.txt");
-    micara[2] = cargarRostro("../re/micara3.txt");
-    micara[3] = cargarRostro("../re/micara4.txt");
+    micara[0] = cargarRostro("../assets/micara.txt");
+    micara[1] = cargarRostro("../assets/micara2.txt");
+    micara[2] = cargarRostro("../assets/micara3.txt");
+    micara[3] = cargarRostro("../assets/micara4.txt");
 
-    if (FileExists("../assets/rostro_tex.png"))
-    texRostro = LoadTexture("../assets/rostro_tex.png");
+    //if (FileExists("../assets/rostro_tex.png"))
+    //texRostro = LoadTexture("../assets/rostro_tex.png");
 
     for (int i = 0; i < 4; i++)
     {
@@ -206,7 +206,7 @@ int main(int argc, char const *argv[])
 
     Vector3 mas_pos = {man_deal.x+(0.98f),man_deal.y+(0.095f),man_deal.z-(0.25f)};
 
-    Model cartas = LoadModel("../re/playing_cards.glb");
+    Model cartas = LoadModel("../assets/playing_cards.glb");
 
     if (cartas.meshCount == 0)
     {
