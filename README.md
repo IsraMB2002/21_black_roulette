@@ -8,7 +8,9 @@
    RlGl.
    Raymath.
 
- 
+ Es necesario configurar Raylib en el entorno de ejecución.
+
+ main.c debe estar en la carpeta "src" y los recursos en una carpeta hermana "assets",
 
  CONTROLES:
    [ESPACIO] Pedir carta,
