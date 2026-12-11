@@ -1,4 +1,4 @@
-//  gcc raylib_game.c -o tearpots -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 && ./tearpots
+//  gcc main.c -o game -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 && ./game
 
 #include <raylib.h>
 #include <rlgl.h>
@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <raymath.h>
 #include <math.h>
+#include <string.h>
 
 int puntuacion = 0;
 int casa = 0;
@@ -20,21 +21,98 @@ float distanciaCamara = 4.0f;
 
 int vent[] = {800,450};
 
+float esCart = 0.045f;
+
 float ang_c[] = {33.33f,1.0f,0.0f,0.0f};
 
+typedef struct tObj
+{
+    Vector3 posI;
+    Vector3 posF;
+    Vector3 posAct;
+
+    Vector3 rotI;
+    Vector3 rotF;
+    Vector3 rotAct;
+
+    Vector3 escI;
+    Vector3 escF;
+    Vector3 escAct;
+
+    float tiem;
+    float dur;
+
+    int act;
+} tObj;
+
 //Variables de la mano
-int nmano = 0;
-Model mano[11] = { 0 };
+typedef struct Mano{
+    Model* carta;
+    int val;
+    int valB;
+    int esAs;
+    tObj trans;
+    struct Mano* sig;
+} Mano;
 
-int ndeal = 0;
-Model deal[11] = { 0 };
+Mano* maso = NULL;
+Mano* mJug = NULL;
+Mano* mDeal = NULL;
 
-int dic[] = {2,3,4,5,6,7,8,9,10,10,10,10,1};
+int dic[] = {2,3,4,5,6,7,8,9,10,10,10,10,11};
+
+//Variables para el rostro
+typedef struct ady
+{
+    struct nodo *a;
+    struct ady *sig;
+} ady;
+
+typedef struct nodo
+{
+    float x, y, z;
+    struct nodo *sig;
+    struct ady *lay;
+    char nombre[];
+} nodo;
+
+// Rostro cargado desde micara.txt
+nodo *micara = NULL;
+
+// Posición y escala del rostro dentro de la escena
+tObj transRostro;
+Vector3 posroI = {-1.2f, -0.2f, -7.8f};
+Vector3 posro = {-1.2f, -0.2f, 2.8f};
+Vector3 posroF = {0.0f, -0.2f, 2.25f};
+Vector3 escros = {0.65f,0.65f,0.065f};
+
+float tiemTras = 0.0f;
+float durTras = 3.0f;
 
 Model CreateCardModel(Model source, int cardIndex, Vector3 op);
 void UnloadCardModel(Model *card);
-void inputs(Camera3D *camara, Model cartas[]);
-void genMan(Model cartas[], int mano_t);
+void inputs(Camera3D *camara, Vector3 mas_pos, Vector3 man_jug, Vector3 man_deal);
+int genMan(Mano** destino, int* puntos, Vector3 posO, Vector3 posD);
+int ContCar(Mano* lista);
+int AgCar(Mano** lista, Model* carta, int val);
+Mano* NodMano(Model* carta, int val);
+void LiberarLista(Mano** lista);
+void ajustarAses(Mano* mano, int* puntos);
+
+//Prototipos de funciones para el rostro
+nodo *crearNodo(float x, float y, float z, const char *nombre);
+nodo *buscarNodo(nodo *lista, const char *nombre);
+ady *agregarAdyacencia(ady *lista, nodo *destino);
+nodo *cargarRostro(const char *archivo);
+void dibujarRostro(nodo *cara);
+void liberarAdyacencias(ady *lista);
+void liberarRostro(nodo *cara);
+
+//Funciones para animación
+void iniciarAnim(tObj *t, Vector3 pI, Vector3 pF, Vector3 rI, Vector3 rF, Vector3 eI, Vector3 eF, float duracion);
+void actAnim(tObj *t, float dt);
+void actrManoAnim(Mano *lista, float dt);
+void dibCartAnim(Mano *nodo);
 
 int main(int argc, char const *argv[])
 {
@@ -70,9 +148,19 @@ int main(int argc, char const *argv[])
         return 1;
     }
 
+    // Cargar el rostro
+    micara = cargarRostro("../re/micara.txt");
+
+    if (micara == NULL)
+    {
+        printf("Advertencia: No se pudo cargar el rostro\n");
+    }
+
     Vector3 man_jug = {(mesp.x), (mesp.y+1.14f), (mesp.z+0.40f)};
 
     Vector3 man_deal = {(mesp.x-0.35f), (mesp.y+1.14f), (mesp.z-0.40f)};
+
+    Vector3 mas_pos = {man_deal.x+(0.98f),man_deal.y+(0.095f),man_deal.z-(0.25f)};
 
     Model cartas = LoadModel("../re/playing_cards.glb");
 
@@ -83,16 +171,39 @@ int main(int argc, char const *argv[])
         return 1;
     }
 
-    Model maso[55] = { 0 };
+    int p = 0;
 
     for (int i = 0; i < 55; i++)
     {
-        maso[i] = CreateCardModel(cartas, i, man_jug);
+        // Excluir comodines
+        if (i == 13 || i == 27 || i == 41)
+        {
+            p = 0;
+            continue;
+        }
 
-        if (maso[i].meshCount == 0)
+        Model* carAux = malloc(sizeof(Model));
+
+        if (carAux == NULL)
+            continue;
+
+        *carAux = CreateCardModel(cartas, i, man_jug);
+
+        if (carAux->meshCount == 0)
         {
             printf("Error al crear carta %d\n", i);
+            free(carAux);
+            continue;
         }
+
+        if (AgCar(&maso, carAux, dic[p]) != 0)
+        {
+            UnloadCardModel(carAux);
+            free(carAux);
+            printf("Error al agregar carta %d\n", i);
+        }
+
+        p++;
     }
 
     Camera3D camara = { 0 };
@@ -113,41 +224,102 @@ int main(int argc, char const *argv[])
         if (!game_over)
         {
             if (puntuacion > 21) game_over = 1;
-            while (ndeal < 2)
+            while (ContCar(mDeal) < 2 && maso != NULL)
             {
-                genMan(maso,0);
+                puts("MANO DEALER:");
+                genMan(&mDeal, &casa, mas_pos, man_deal);
+            }
+            while (ContCar(mJug) < 2 && maso != NULL)
+            {
+                puts("MANO JUGADOR:");
+                genMan(&mJug, &puntuacion, mas_pos, man_jug);
             }
         }
         
-        inputs(&camara, maso);
+        inputs(&camara, mas_pos, man_jug, man_deal);
+
+        //Animación de cartas
+        float dt = GetFrameTime();
+        actrManoAnim(mDeal, dt);
+        actrManoAnim(mJug, dt);
+
+        // Animación inicial del rostro
+        if (tiemTras < durTras)
+        {
+            tiemTras += GetFrameTime();
+
+            // Limitar el prog entre 0 y 1
+            float t = tiemTras / durTras;
+
+            if (t > 1.0f)
+            {
+                t = 1.0f;
+            }
+
+            // Suavizar el movimiento
+            float suav = t * t * (3.0f - 2.0f * t);
+
+            // Interpolar entre la posición inicial y final
+            posro = Vector3Lerp(posroI, posroF, suav);
+        }
 
         BeginDrawing();
             
             ClearBackground(RAYWHITE);
 
-            //DrawTexturePro(tx_esc,(Rectangle){0, 0, (float)tx_esc.width, (float)tx_esc.height},(Rectangle){0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()},(Vector2){0, 0},0.0f,WHITE);
-
             BeginMode3D(camara);
+                // Dibujar rostro
+                if (micara != NULL)
+                {
+                    rlPushMatrix();
+
+                        rlTranslatef(posro.x,posro.y,posro.z);
+
+                        rlScalef(escros.x,escros.y,escros.z);
+
+                        dibujarRostro(micara);
+
+                    rlPopMatrix();
+                }
+
+                //Dibuja la mesa
                 DrawModel(mes_mod,mesp,1.0f,WHITE);
-                for (int i = 0; i < ndeal; i++)
+
+                //Dibuja el maso
+                if(maso!=NULL)
                 {
                     rlPushMatrix();
-                        DrawModel(deal[i], (Vector3){man_deal.x+(0.075*i),man_deal.y,man_deal.z}, 0.045f, WHITE);
+
+                        rlTranslatef(mas_pos.x,mas_pos.y,mas_pos.z);
+                        rlRotatef(180.0f, 0.0f, 0.0f, 1.0f);
+                        rlRotatef(104.99f, 0.0f, 1.0f, 0.0f);
+
+                        DrawModel(*maso->carta, (Vector3){0, 0, 0}, esCart, WHITE);
+
                     rlPopMatrix();
                 }
-                for (int i = 0; i < nmano; i++)
+
+                Mano* aux = mDeal;
+                while(aux != NULL)
                 {
-                    rlPushMatrix();
-                        DrawModel(mano[i], (Vector3){man_jug.x+(0.075*i),man_jug.y,man_jug.z}, 0.045f, WHITE);
-                    rlPopMatrix();
+                    dibCartAnim(aux);
+                    aux = aux->sig;
                 }
+
+                aux = mJug;
+                while(aux != NULL)
+                {
+                    dibCartAnim(aux);
+                    aux = aux->sig;
+                }
+
             EndMode3D();
 
             DrawText(TextFormat("Puntuacion: %d", puntuacion), 20, 20, 20, DARKGRAY);
             DrawText(TextFormat("Casa: %d", casa), 20, 50, 20, RED);
             if (game_over)
             {
-                if ((puntuacion > casa && puntuacion < 21) || (casa > 21 && puntuacion < 21))
+                if ((puntuacion > casa && puntuacion <= 21) || (casa > 21 && puntuacion < 21))
                 {
                     DrawText("GANASTE - Presiona R para reiniciar", 190, 200, 22, GREEN);
                 }
@@ -162,12 +334,19 @@ int main(int argc, char const *argv[])
     }
 
     UnloadTexture(tx_esc);
-    for (int i = 0; i < 55; i++)
-    {
-        UnloadCardModel(&maso[i]);
-    }
+
+    // Liberar las cartas de cada lista
+    LiberarLista(&maso);
+    LiberarLista(&mJug);
+    LiberarLista(&mDeal);
+
+    // Liberar modelos originales
     UnloadModel(cartas);
     UnloadModel(mes_mod);
+
+    liberarRostro(micara);
+    micara = NULL;
+
     CloseWindow();
     return 0;
 }
@@ -231,15 +410,15 @@ Model CreateCardModel(Model source, int cardIndex, Vector3 op)
             mesh->vertices[i*3 + 2] = original.vertices[i*3 + 2] - center.z;
         }
 
-        // Reiniciar GPU antes de subir la malla
         mesh->vaoId = 0;
         mesh->vboId = NULL;
     }
 
-    // Subir las dos mallas a GPU
     for (int m = 0; m < 2; m++)
     {
-        UploadMesh(&card.meshes[m], false);
+        Mesh* mesh = &card.meshes[m];
+
+        UploadMesh(mesh, false);
     }
 
     // Materiales
@@ -262,7 +441,8 @@ Model CreateCardModel(Model source, int cardIndex, Vector3 op)
 //Liberar memoria de las mallas
 void UnloadCardModel(Model *card)
 {
-    if (card == NULL || card->meshes == NULL) return;
+    if (card == NULL || card->meshes == NULL)
+        return;
 
     for (int i = 0; i < card->meshCount; i++)
     {
@@ -276,44 +456,105 @@ void UnloadCardModel(Model *card)
     *card = (Model){ 0 };
 }
 
-void genMan(Model cartas[], int mano_t)
+int genMan(Mano** destino, int* puntos, Vector3 posO, Vector3 posD)
 {
-    int numero = 0 + rand() % (13 - 0);
+    int disp = ContCar(maso);
 
-    printf("Numero aleatorio: %d\n", numero);
-    switch (mano_t)
+    if (disp <= 0)
     {
-    case 0:
-        deal[ndeal] = cartas[numero];
-        ndeal++;
-        casa += dic[numero];
-        break;
-    case 1:
-        mano[nmano] = cartas[numero];
-        nmano++;
-        puntuacion += dic[numero];
-        break;
-    default:
-        break;
+        printf("No quedan cartas disponibles\n");
+        return -1;
     }
+
+    // Seleccionar una carta aleatoria
+    int numero = rand() % disp;
+
+    Mano* actual = maso;
+    Mano* anterior = NULL;
+
+    // Buscar la carta seleccionada
+    for (int i = 0; i < numero; i++)
+    {
+        anterior = actual;
+        actual = actual->sig;
+    }
+
+    printf("Carta seleccionada: %d\n", numero);
+    printf("Valor: %d\n", actual->val);
+
+    // Retirar la carta del mazo
+    if (anterior == NULL)
+    {
+        maso = actual->sig;
+    }
+    else
+    {
+        anterior->sig = actual->sig;
+    }
+
+    Model* carta = actual->carta;
+    int valor = actual->val;
+
+    free(actual);
+
+    // Agregar la carta a la mano correspondiente
+    if (AgCar(destino, carta, valor) != 0)
+    {
+        printf("Error al agregar la carta\n");
+        return -1;
+    }
+
+    Mano* ultima = *destino;
+    int indiceEnMano = 0;
+    while (ultima->sig != NULL)
+    {
+        ultima = ultima->sig;
+        indiceEnMano++;
+    }
+
+    Vector3 posF = {posD.x + (0.075f * indiceEnMano), posD.y, posD.z};
+    Vector3 rotI = { 0.0f, 104.99f, 180.0f };
+    Vector3 rotF   = { 0.0f, 0.0f, 0.0f };
+    Vector3 escNor  = { esCart, esCart, esCart };
+
+    iniciarAnim(&ultima->trans, posO, posF, rotI, rotF, escNor, escNor, 0.45f);
+
+    // Actualizar puntuación
+    *puntos += valor;
+    ajustarAses(*destino, puntos);
+
+    return 0;
 }
 
-void inputs(Camera3D *camara, Model cartas[])
+void inputs(Camera3D *camara, Vector3 mas_pos, Vector3 man_jug, Vector3 man_deal)
 {
+    // Reiniciar partida
     if (IsKeyPressed(KEY_R))
     {
-        for (int i = 0; i < nmano; i++)
+        // Regresar cartas del jugador al mazo
+        while (mJug != NULL)
         {
-            mano[i] = cartas[13];
+            Mano* aux = mJug;
+            mJug = mJug->sig;
+
+            aux->val = aux->valB;
+
+            aux->sig = maso;
+            maso = aux;
         }
 
-        for (int i = 0; i < ndeal; i++)
+        // Regresar cartas de la casa al mazo
+        while (mDeal != NULL)
         {
-            deal[i] = cartas[13];
+            Mano* aux = mDeal;
+            mDeal = mDeal->sig;
+
+            aux->val = aux->valB;
+
+            aux->sig = maso;
+            maso = aux;
         }
 
-        nmano = 0;
-        ndeal = 0;
         casa = 0;
         puntuacion = 0;
         game_over = 0;
@@ -324,21 +565,29 @@ void inputs(Camera3D *camara, Model cartas[])
         salir = 1;
     }
 
-    if (IsKeyPressed(KEY_T))
+    // La casa juega hasta alcanzar 17 puntos
+    if (IsKeyPressed(KEY_T) && game_over == 0)
     {
-        while (casa < 17 && casa <21)
+        while (casa < 17 && casa <= 21 && maso != NULL)
         {
-            genMan(cartas,0);
-        }       
+            if (genMan(&mDeal, &casa, mas_pos, man_deal) != 0)
+                break;
+        }
 
         game_over = 1;
     }
 
-    if (IsKeyPressed(KEY_SPACE) && nmano<11 && game_over == 0)
+    // El jugador pide una carta
+    if (IsKeyPressed(KEY_SPACE) && game_over == 0 && maso != NULL)
     {
-        genMan(cartas,1);
+        if (genMan(&mJug, &puntuacion, mas_pos, man_jug) == 0)
+        {
+            if (puntuacion > 21)
+                game_over = 1;
+        }
     }
-    
+
+    // Movimiento de cámara
     if (IsKeyDown(KEY_LEFT))
         yaw -= velocidadCamara;
 
@@ -351,16 +600,456 @@ void inputs(Camera3D *camara, Model cartas[])
     if (IsKeyDown(KEY_DOWN))
         pitch -= velocidadCamara;
 
-    // Limitar inclinación vertical
     if (pitch > 1.4f) pitch = 1.4f;
     if (pitch < -1.4f) pitch = -1.4f;
 
-    // Calcular dirección de la mirada
-    Vector3 direccion = {sinf(yaw) * cosf(pitch),sinf(pitch),-cosf(yaw) * cosf(pitch)};
+    Vector3 direccion = {
+        sinf(yaw) * cosf(pitch),
+        sinf(pitch),
+        -cosf(yaw) * cosf(pitch)
+    };
 
-    // Mantener fija la posición de la cámara
     camara->target = Vector3Add(
         camara->position,
         Vector3Scale(direccion, distanciaCamara)
     );
+}
+
+int AgCar(Mano** mano, Model* carta, int val)
+{
+    if (mano == NULL || carta == NULL)
+        return -1;
+
+    Mano* nCar = NodMano(carta, val);
+
+    if (nCar == NULL)
+        return -1;
+
+    if (*mano == NULL)
+    {
+        *mano = nCar;
+        return 0;
+    }
+
+    Mano* aux = *mano;
+
+    while (aux->sig != NULL)
+        aux = aux->sig;
+
+    aux->sig = nCar;
+
+    return 0;
+}
+
+Mano* NodMano(Model* carta, int val)
+{
+    Mano* nod = malloc(sizeof(Mano));
+
+    if (nod == NULL)
+        return NULL;
+
+    nod->carta = carta;
+    nod->val = val;
+    nod->valB = val;
+    nod->esAs = (val == 11);
+    nod->sig = NULL;
+
+    return nod;
+}
+
+void ajustarAses(Mano* mano, int* puntos)
+{
+    Mano* aux = mano;
+
+    while (*puntos > 21 && aux != NULL)
+    {
+        if (aux->esAs && aux->val == 11)
+        {
+            aux->val = 1;
+            *puntos -= 10;
+        }
+
+        aux = aux->sig;
+    }
+}
+
+void EntCar(Mano** mano, int n)
+{
+    if (mano == NULL || maso == NULL || n < 0)
+        return;
+
+    // Buscar la carta en el mazo
+    Mano* actual = maso;
+    Mano* anterior = NULL;
+
+    for (int i = 0; i < n && actual != NULL; i++)
+    {
+        anterior = actual;
+        actual = actual->sig;
+    }
+
+    // La posición no existe
+    if (actual == NULL)
+        return;
+
+    // Desconectar la carta del mazo
+    if (anterior == NULL)
+        maso = actual->sig;
+    else
+        anterior->sig = actual->sig;
+
+    actual->sig = NULL;
+
+    // Insertar la carta al final de la mano
+    if (*mano == NULL)
+    {
+        *mano = actual;
+    }
+    else
+    {
+        Mano* aux = *mano;
+
+        while (aux->sig != NULL)
+            aux = aux->sig;
+
+        aux->sig = actual;
+    }
+}
+
+int ContCar(Mano* lista)
+{
+    int disp = 0;
+
+    while (lista != NULL)
+    {
+        disp++;
+        lista = lista->sig;
+    }
+
+    return disp;
+}
+void LiberarLista(Mano** lista)
+{
+    if (lista == NULL)
+        return;
+
+    while (*lista != NULL)
+    {
+        Mano* aux = *lista;
+        *lista = aux->sig;
+
+        UnloadCardModel(aux->carta);
+        free(aux->carta);
+        free(aux);
+    }
+}
+
+void dibujarRostro(nodo *cara)
+{
+    if (cara == NULL)
+        return;
+
+    nodo *aux = cara;
+    ady *conexion;
+
+    rlSetLineWidth(1.5f);
+
+    rlBegin(RL_LINES);
+
+        rlColor3f(0.0f, 0.0f, 0.0f);
+
+        while (aux != NULL)
+        {
+            conexion = aux->lay;
+
+            while (conexion != NULL)
+            {
+                // Punto inicial de la arista
+                rlVertex3f(
+                    aux->x,
+                    aux->y,
+                    aux->z
+                );
+
+                // Punto final de la arista
+                rlVertex3f(
+                    conexion->a->x,
+                    conexion->a->y,
+                    conexion->a->z
+                );
+
+                conexion = conexion->sig;
+            }
+
+            aux = aux->sig;
+        }
+
+    rlEnd();
+}
+
+// Crear un nodo del rostro
+nodo *crearNodo(float x, float y, float z, const char *nombre)
+{
+    nodo *nuevo = malloc(sizeof(nodo) + strlen(nombre) + 1);
+
+    if (nuevo == NULL)
+        return NULL;
+
+    nuevo->x = x;
+    nuevo->y = y;
+    nuevo->z = z;
+
+    strcpy(nuevo->nombre, nombre);
+
+    nuevo->sig = NULL;
+    nuevo->lay = NULL;
+
+    return nuevo;
+}
+
+// Buscar un nodo por su identificador
+nodo *buscarNodo(nodo *lista, const char *nombre)
+{
+    while (lista != NULL)
+    {
+        if (strcmp(lista->nombre, nombre) == 0)
+            return lista;
+
+        lista = lista->sig;
+    }
+
+    return NULL;
+}
+
+// Agregar una conexión entre dos vértices
+ady *agregarAdyacencia(ady *lista, nodo *destino)
+{
+    ady *nuevo = malloc(sizeof(ady));
+
+    if (nuevo == NULL)
+        return lista;
+
+    nuevo->a = destino;
+    nuevo->sig = NULL;
+
+    if (lista == NULL)
+        return nuevo;
+
+    ady *aux = lista;
+
+    while (aux->sig != NULL)
+        aux = aux->sig;
+
+    aux->sig = nuevo;
+
+    return lista;
+}
+
+// Cargar el rostro desde el archivo
+nodo *cargarRostro(const char *archivo)
+{
+    FILE *f = fopen(archivo, "r");
+
+    if (f == NULL)
+    {
+        printf("Error: No se pudo abrir %s\n", archivo);
+        return NULL;
+    }
+
+    int cantidadVertices;
+
+    if (fscanf(f, "%d", &cantidadVertices) != 1 ||
+        cantidadVertices <= 0)
+    {
+        printf("Error al leer la cantidad de vertices\n");
+        fclose(f);
+        return NULL;
+    }
+
+    nodo *cara = NULL;
+    nodo *ultimo = NULL;
+
+    // Cargar vértices
+    for (int i = 0; i < cantidadVertices; i++)
+    {
+        int id;
+        float x, y, z;
+        char nombre[20];
+
+        if (fscanf(f, "%d %f %f %f", &id, &x, &y, &z) != 4)
+        {
+            printf("Error leyendo el vertice %d\n", i);
+            liberarRostro(cara);
+            fclose(f);
+            return NULL;
+        }
+
+        snprintf(nombre, sizeof(nombre), "p%d", id);
+
+        // Mantener las escalas del programa original
+        nodo *nuevo = crearNodo(
+            x * 1.2f,
+            y * 1.3f,
+            z * 0.9f,
+            nombre
+        );
+
+        if (nuevo == NULL)
+        {
+            liberarRostro(cara);
+            fclose(f);
+            return NULL;
+        }
+
+        if (cara == NULL)
+            cara = nuevo;
+        else
+            ultimo->sig = nuevo;
+
+        ultimo = nuevo;
+    }
+
+    int cantidadAristas;
+
+    if (fscanf(f, "%d", &cantidadAristas) != 1 ||
+        cantidadAristas < 0)
+    {
+        printf("Error al leer la cantidad de aristas\n");
+        liberarRostro(cara);
+        fclose(f);
+        return NULL;
+    }
+
+    // Cargar conexiones
+    for (int i = 0; i < cantidadAristas; i++)
+    {
+        int origen, destino;
+        char nomOrigen[20];
+        char nomDestino[20];
+
+        if (fscanf(f, "%d %d", &origen, &destino) != 2)
+        {
+            printf("Error leyendo la arista %d\n", i);
+            liberarRostro(cara);
+            fclose(f);
+            return NULL;
+        }
+
+        snprintf(nomOrigen, sizeof(nomOrigen), "p%d", origen);
+        snprintf(nomDestino, sizeof(nomDestino), "p%d", destino);
+
+        nodo *nOrigen = buscarNodo(cara, nomOrigen);
+        nodo *nDestino = buscarNodo(cara, nomDestino);
+
+        if (nOrigen != NULL && nDestino != NULL)
+        {
+            nOrigen->lay = agregarAdyacencia(
+                nOrigen->lay,
+                nDestino
+            );
+        }
+    }
+
+    fclose(f);
+
+    printf("Rostro cargado correctamente\n");
+    printf("Vertices: %d\n", cantidadVertices);
+    printf("Aristas: %d\n", cantidadAristas);
+
+    return cara;
+}
+
+void liberarAdyacencias(ady *lista)
+{
+    while (lista != NULL)
+    {
+        ady *aux = lista;
+        lista = lista->sig;
+        free(aux);
+    }
+}
+
+void liberarRostro(nodo *cara)
+{
+    while (cara != NULL)
+    {
+        nodo *aux = cara;
+
+        cara = cara->sig;
+
+        liberarAdyacencias(aux->lay);
+
+        free(aux);
+    }
+}
+
+//Control de animaciones
+void iniciarAnim(tObj *t, Vector3 pI, Vector3 pF, Vector3 rI, Vector3 rF, Vector3 eI, Vector3 eF, float duracion)
+{
+    if (t == NULL) return;
+
+    t->posI = pI;
+    t->posF = pF;
+    t->posAct = pI;
+
+    t->rotI = rI;
+    t->rotF = rF;
+    t->rotAct = rI;
+
+    t->escI = eI;
+    t->escF = eF;
+    t->escAct = eI;
+
+    t->tiem = 0.0f;
+    t->dur = (duracion > 0.0f) ? duracion : 0.001f;
+    t->act = 1;
+}
+
+void actAnim(tObj *t, float dt)
+{
+    if (t == NULL || !t->act) return;
+
+    t->tiem += dt;
+    float prog = t->tiem / t->dur;
+
+    if (prog >= 1.0f)
+    {
+        prog = 1.0f;
+        t->act = 0; //Finaliza animación
+    }
+
+    float suav = prog * prog * (3.0f - 2.0f * prog);
+
+    t->posAct = Vector3Lerp(t->posI, t->posF, suav);
+    t->posAct.y += sinf(prog * PI) * 0.12f;
+    t->rotAct = Vector3Lerp(t->rotI, t->rotF, suav);
+    t->escAct = Vector3Lerp(t->escI, t->escF, suav);
+}
+
+void actrManoAnim(Mano *lista, float dt)
+{
+    while (lista != NULL)
+    {
+        actAnim(&lista->trans, dt);
+        lista = lista->sig;
+    }
+}
+
+void dibCartAnim(Mano *nodo)
+{
+    if (nodo == NULL || nodo->carta == NULL) return;
+
+    tObj *t = &nodo->trans;
+
+    rlPushMatrix();
+        rlTranslatef(t->posAct.x, t->posAct.y, t->posAct.z);
+
+        rlRotatef(t->rotAct.y, 0.0f, 1.0f, 0.0f);
+        rlRotatef(t->rotAct.x, 1.0f, 0.0f, 0.0f);
+        rlRotatef(t->rotAct.z, 0.0f, 0.0f, 1.0f);
+
+        rlScalef(t->escAct.x, t->escAct.y, t->escAct.z);
+
+        DrawModel(*nodo->carta, (Vector3){0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
+    rlPopMatrix();
 }
