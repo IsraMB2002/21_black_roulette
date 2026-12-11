@@ -16,6 +16,10 @@ int caraReac = -1;
 
 float velocidadCamara = 0.03f;
 
+//Iluminacion
+Vector3 posLamp = { 0.0f, 1.35f, 2.75f };
+Vector3 dirLampara = { 0.0f, -1.0f, 0.08f };
+
 float yaw = 0.0f;
 float pitch = 0.0f;
 float distanciaCamara = 4.0f;
@@ -124,6 +128,7 @@ int AgCar(Mano** lista, Model* carta, int val);
 Mano* NodMano(Model* carta, int val);
 void LiberarLista(Mano** lista);
 void ajustarAses(Mano* mano, int* puntos);
+void ambiente(void);
 
 //Prototipos de funciones para el rostro
 nodo *crearNodo(float x, float y, float z, const char *nombre);
@@ -142,6 +147,7 @@ int cambEx(int nuevoIndice, float duracion);
 void actExpresion(float dt);
 void reacExpr(int indice);
 void evaPunt(void);
+void mostrarDialogo(float dt);
 
 //Funciones para animación
 void iniciarAnim(tObj *t, Vector3 pI, Vector3 pF, Vector3 rI, Vector3 rF, Vector3 eI, Vector3 eF, float duracion);
@@ -313,9 +319,12 @@ int main(int argc, char const *argv[])
 
         BeginDrawing();
             
-            ClearBackground(RAYWHITE);
+            ClearBackground((Color){ 5, 5, 8, 255 });
 
             BeginMode3D(camara);
+
+                ambiente();
+
                 // Dibujar rostro
                 if (micara[caraAct] != NULL)
                 {
@@ -369,7 +378,9 @@ int main(int argc, char const *argv[])
 
             EndMode3D();
 
-            DrawText(TextFormat("Puntuacion: %d", puntuacion), 20, 20, 20, DARKGRAY);
+            mostrarDialogo(dt);
+
+            DrawText(TextFormat("Puntuacion: %d", puntuacion), 20, 20, 20, RAYWHITE);
             DrawText(TextFormat("Casa: %d", casa), 20, 50, 20, RED);
             if (game_over)
             {
@@ -817,7 +828,10 @@ void dibujarRostro(nodo *cara, tri *tris, Texture2D textura, float alpha)
     if (cara == NULL || alpha <= 0.01f) return;
 
     unsigned char aByte = (unsigned char)(255.0f * alpha);
-    Vector3 dirLuz = Vector3Normalize((Vector3){ 0.25f, 0.45f, 0.85f });
+
+    Vector3 haciaLampara = Vector3Subtract(posLamp, posro);
+    float dist = Vector3Length(haciaLampara);
+    Vector3 dirLuz = (dist > 0.001f) ? Vector3Scale(haciaLampara, 1.0f / dist) : (Vector3){ 0.0f, 1.0f, 0.0f };
 
     // 1. Malla cerrada con normales unitarias y textura UV
     if (tris != NULL)
@@ -1398,4 +1412,146 @@ void evaPunt(void)
     }
 
     reacExpr(objetivo);
+}
+
+void ambiente(void)
+{
+    Color colorPared = (Color){ 10, 10, 14, 255 };
+    Color colorTecho = (Color){ 6, 6, 9, 255 };
+    Color colorPiso  = (Color){ 8, 7, 10, 255 };
+
+    //Paredes
+    DrawCube((Vector3){ 0.0f, -2.15f, 2.5f }, 12.0f, 0.2f, 14.0f, colorPiso);
+    DrawCube((Vector3){ 0.0f,  2.60f, 2.5f }, 12.0f, 0.2f, 14.0f, colorTecho);
+    DrawCube((Vector3){ 0.0f,  0.20f, -4.5f }, 12.0f, 5.0f, 0.2f, colorPared);
+    DrawCube((Vector3){ 0.0f,  0.20f,  9.5f }, 12.0f, 5.0f, 0.2f, colorPared);
+    DrawCube((Vector3){ -6.0f, 0.20f,  2.5f }, 0.2f, 5.0f, 14.0f, colorPared);
+    DrawCube((Vector3){  6.0f, 0.20f,  2.5f }, 0.2f, 5.0f, 14.0f, colorPared);
+
+    //Lámpara
+    DrawCylinderEx(
+        (Vector3){ posLamp.x, posLamp.y + 0.20f, posLamp.z },
+        (Vector3){ posLamp.x, posLamp.y, posLamp.z },
+        0.07f, 0.34f, 20, (Color){ 28, 30, 36, 255 }
+    );
+
+    //Foco
+    DrawSphere((Vector3){ posLamp.x, posLamp.y - 0.02f, posLamp.z }, 0.08f, (Color){ 255, 245, 210, 255 });
+
+    //Haz de luz
+    Vector3 dirNorm = Vector3Normalize(dirLampara);
+    float alturaHaz = 2.22f;
+    float radioBase = tanf(26.0f * DEG2RAD) * alturaHaz;
+    Vector3 punta = { posLamp.x, posLamp.y - 0.03f, posLamp.z };
+    Vector3 baseCentro = Vector3Add(punta, Vector3Scale(dirNorm, alturaHaz));
+
+    rlDisableBackfaceCulling();
+    rlDisableDepthMask();
+    BeginBlendMode(BLEND_ADDITIVE);
+
+    int lados = 32;
+    rlBegin(RL_TRIANGLES);
+        for (int i = 0; i < lados; i++)
+        {
+            float a1 = (2.0f * PI * i) / lados;
+            float a2 = (2.0f * PI * (i + 1)) / lados;
+
+            Vector3 p1 = { baseCentro.x + cosf(a1) * radioBase, baseCentro.y, baseCentro.z + sinf(a1) * radioBase };
+            Vector3 p2 = { baseCentro.x + cosf(a2) * radioBase, baseCentro.y, baseCentro.z + sinf(a2) * radioBase };
+
+            rlColor4ub(255, 232, 180, 34);
+            rlVertex3f(punta.x, punta.y, punta.z);
+            rlColor4ub(255, 232, 180, 0);
+            rlVertex3f(p1.x, p1.y, p1.z);
+            rlColor4ub(255, 232, 180, 0);
+            rlVertex3f(p2.x, p2.y, p2.z);
+
+            rlColor4ub(255, 238, 195, 45);
+            rlVertex3f(baseCentro.x, baseCentro.y + 0.005f, baseCentro.z);
+            rlColor4ub(255, 238, 195, 0);
+            rlVertex3f(p2.x, p2.y + 0.005f, p2.z);
+            rlColor4ub(255, 238, 195, 0);
+            rlVertex3f(p1.x, p1.y + 0.005f, p1.z);
+        }
+    rlEnd();
+
+    EndBlendMode();
+    rlEnableDepthMask();
+    rlEnableBackfaceCulling();
+}
+
+void mostrarDialogo(float dt)
+{
+    static int estadoAnt = -1;
+    static float charsVis = 0.0f;
+    static char texto[256] = "";
+
+    int estado = 0;
+
+    if (game_over)
+    {
+        if (puntuacion > 21)
+            estado = 4;
+        else if ((puntuacion > casa && puntuacion <= 21) || (casa > 21 && puntuacion <= 21))
+            estado = 5;
+        else if (puntuacion == casa)
+            estado = 6;
+        else
+            estado = 7;
+    }
+    else
+    {
+        if (puntuacion == 21 && casa < 17)
+            estado = 3;
+        else if (puntuacion >= 19 && casa < 17)
+            estado = 2;
+        else if (puntuacion >= 16 && casa < 17)
+            estado = 1;
+        else if (puntuacion == 21 && casa >= 17)
+            estado = 8;
+        else if (puntuacion >= 19 && casa >= 17)
+            estado = 9;
+        else if (puntuacion >= 16 && casa >= 17)
+            estado = 10;
+        else
+            estado = 0;
+    }
+
+    if (estado != estadoAnt)
+    {
+        estadoAnt = estado;
+        charsVis = 0.0f;
+
+        switch (estado)
+        {
+            case 0: strcpy(texto, "¿Has oido de los segundos lugares?, con algo de suerte, este solo será transitorio."); break;
+            case 1: strcpy(texto, "¿Le apuestas a tu suerte o a la mia?"); break;
+            case 2: strcpy(texto, "El que no arriesga no gana..."); break;
+            case 3: strcpy(texto, "Te alegras como si el empate no existiese."); break;
+            case 4: strcpy(texto, "Tarte o temprano pasa, la cautela apremia."); break;
+            case 5: strcpy(texto, "La victoria no es costumbre."); break;
+            case 6: strcpy(texto, "Lo siento, pero la casa siempre gana."); break;
+            case 7: strcpy(texto, "La victoria no es costumbre, pero mi derrota es improbable."); break;
+            case 8: strcpy(texto, "¿Cuanto tiempo seguiras mirando?, siguiente ronda, ¡YA!"); break;
+            case 9: strcpy(texto, "La casa se planta y la suerte te engancha..."); break;
+            case 10: strcpy(texto, "Puedes rendirte aqui o perder en un rato."); break;
+        }
+    }
+
+    int len = (int)strlen(texto);
+    if (charsVis < (float)len)
+    {
+        charsVis += dt * 38.0f;
+        if (charsVis > (float)len) charsVis = (float)len;
+    }
+
+    int margenX = 40;
+    int altoCaja = 78;
+    int posY = vent[1] - altoCaja - 18;
+    int anchoCaja = vent[0] - (margenX * 2);
+
+    DrawRectangle(margenX, posY, anchoCaja, altoCaja, (Color){ 10, 10, 15, 220 });
+    DrawRectangleLines(margenX, posY, anchoCaja, altoCaja, (Color){ 185, 155, 95, 255 });
+    DrawText("CRUPIER", margenX + 16, posY + 10, 14, (Color){ 215, 180, 110, 255 });
+    DrawText(TextSubtext(texto, 0, (int)charsVis), margenX + 16, posY + 34, 18, RAYWHITE);
 }
